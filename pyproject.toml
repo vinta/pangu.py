@@ -69,7 +69,7 @@ dev = [
 include = ["CHANGELOG.md"]
 
 [tool.uv]
-exclude-newer = "3 days"
+exclude-newer = "7 days"
 no-build = false # override user-level no-build so the project's own editable install can build
 
 [tool.ruff]
