@@ -264,7 +264,7 @@ CLOSING_HTML_TAG = re.compile(r"</([a-zA-Z][a-zA-Z0-9]*)")
 # Matches only opening, closing, and self-closing tags with a real tag name, so stray < > content is not read as a tag
 HTML_TAG_PATTERN = re.compile(r"</?[a-zA-Z][a-zA-Z0-9]*(?:\s+[^>]*)?>")
 # Attribute values inside a tag (re.ASCII: js \w is ASCII)
-HTML_TAG_ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"', re.ASCII)
+HTML_TAG_ATTRIBUTE = re.compile(r"""(\w+)=(["'])([\s\S]*?)\2""", re.ASCII)
 
 CJK_HTML_TAG_MENTION = re.compile(rf"([{CJK}])(?=\ue004)")
 HTML_TAG_MENTION_CJK = re.compile(rf"(?<=\ue005)([{CJK}])")
@@ -518,7 +518,7 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
                 if tag_name not in VOID_HTML_TAGS and tag_name not in closed_tag_names:
                     return mentioned_tag_manager.store(tag)
             # Process attribute values inside the tag
-            processed_tag = HTML_TAG_ATTRIBUTE.sub(lambda attr_match: f'{attr_match.group(1)}="{space_text(attr_match.group(2))}"', tag)
+            processed_tag = HTML_TAG_ATTRIBUTE.sub(lambda attr_match: f"{attr_match.group(1)}={attr_match.group(2)}{space_text(attr_match.group(3))}{attr_match.group(2)}", tag)
             return html_tag_manager.store(processed_tag)
 
         # Hide every real tag behind a placeholder; attribute values get spacing first

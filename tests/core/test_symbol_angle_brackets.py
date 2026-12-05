@@ -15,8 +15,13 @@ def test_handle_symbols_as_html_tags():
     assert space_text("<p>文字<strong>加粗</strong></p>") == "<p>文字<strong>加粗</strong></p>"
     assert space_text("<div>測試<span>內容</span>結束</div>") == "<div>測試<span>內容</span>結束</div>"
     assert space_text('<a href="#">連結</a>') == '<a href="#">連結</a>'
-    assert space_text('<input value="測試123">') == '<input value="測試 123">'
     assert space_text('<img src="test.jpg" alt="測試圖片">') == '<img src="test.jpg" alt="測試圖片">'
+
+    # Attribute values are spaced, in either quote style
+    assert space_text('<input value="測試123">') == '<input value="測試 123">'
+    assert space_text("<input value='測試123'>") == "<input value='測試 123'>"
+    assert space_text("<div data-title='測試123'>") == "<div data-title='測試 123'>"
+    assert space_text("""<input value='say "測試123"'>""") == """<input value='say "測試 123"'>"""
 
     # Multiple tags
     assert space_text("<p>第一段</p><p>第二段</p>") == "<p>第一段</p><p>第二段</p>"
