@@ -72,3 +72,12 @@ def test_handle_symbol_as_affix():
     assert space_text("這裡有18+的內容") == "這裡有 18+ 的內容"
     assert space_text("評分3.5+的餐廳") == "評分 3.5+ 的餐廳"
     assert space_text("Python 3+的版本") == "Python 3+ 的版本"
+
+
+def test_keeps_cjk_digit_as_a_sign_until_the_extension_classifies_the_sentence():
+    # FIXME: Core cannot distinguish an ID component from a signed number; AI spacing adds the conjunction spaces (pangu.js ADR 0035)
+    # Extension output spaces both pluses as conjunctions: CJK + N
+    assert (
+        space_text("開啟密碼為您的身分證字號（大寫英文字母+9位數字；外籍人士為居留證號碼：兩個大寫英文字母+8位數字）")
+        == "開啟密碼為您的身分證字號（大寫英文字母 +9 位數字；外籍人士為居留證號碼：兩個大寫英文字母 +8 位數字）"
+    )
