@@ -5,6 +5,7 @@
 - Build with `flit_core` instead of `uv_build`
 - Keep ASCII emoticons intact and space them from adjacent CJK, following [pangu.js #351](https://github.com/vinta/pangu.js/pull/351)
 - Stop converting a colon to full-width before a parenthesis: `CJK:(CJK)` stays as is, and `CJK:)` becomes `CJK :)` instead of `CJK：)`
+- Space HTML attribute values in single quotes too: `<input value='CJK123'>` becomes `<input value='CJK 123'>`, following [pangu.js #347](https://github.com/vinta/pangu.js/pull/347)
 
 ## v6.1.0 / 2026-10-11
 
