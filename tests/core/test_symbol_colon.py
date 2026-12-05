@@ -41,7 +41,7 @@ def test_handle_symbol_as_emoticon():
     # DO NOT change if already spacing
     assert space_text("關於 MozTW 社群的回饋我也有興趣知道 :)") == "關於 MozTW 社群的回饋我也有興趣知道 :)"
 
-    # A parenthesis that closes on the same line starts a parenthetical
+    # A parenthesis that closes on the same line is not a frown
     assert space_text("最好不要翻成毙敌数:(1)body count包括非軍事中的") == "最好不要翻成毙敌数:(1) body count 包括非軍事中的"
 
 
