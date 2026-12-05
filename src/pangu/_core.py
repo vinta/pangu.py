@@ -67,7 +67,6 @@ CJK = (
 # Basic character classes
 AN = "A-Za-z0-9"
 A = "A-Za-z"
-UPPER_AN = "A-Z0-9"  # For FIX_CJK_COLON_ANS
 
 # Operators. No + because every plus in CJK contact is decided by an affix or by plus reading, which both run before the operator rules
 OPERATORS = r"\*=&\-"
@@ -118,9 +117,11 @@ CJK_TILDE_EQUALS = re.compile(rf"([{CJK}])(~=)")
 CJK_PERIOD = re.compile(rf"([{CJK}])(\.)(?![{AN}\./])(?=[{CJK}{AN}])")
 AN_PERIOD_CJK = re.compile(rf"([{AN}])(\.)([{CJK}])")
 AN_COLON_CJK = re.compile(rf"([{AN}])(:)([{CJK}])")
-# The only case where a colon converts to full-width: after CJK, directly before a parenthesis. The A-Z0-9 half of the class is unreachable, because CJK_PUNCTUATION runs first and owns colon before
-# letters and digits, leaving a half-width colon plus a space
-FIX_CJK_COLON_ANS = re.compile(rf"([{CJK}])\:([{UPPER_AN}\(\)])")
+# An emoticon is one unit that is spaced from CJK. A ( mouth that closes on its line before any other parenthesis opens a parenthetical instead, and a letter mouth before a letter or digit starts a
+# word. See pangu.js ADR 0036
+EMOTICON = rf":-?\)|:-?\((?![^()\n]*\))|:[DPp](?![{AN}])"
+CJK_EMOTICON = re.compile(rf"([{CJK}])({EMOTICON})")
+EMOTICON_CJK = re.compile(rf"({EMOTICON})([{CJK}])")
 
 DOTS_CJK = re.compile(rf"([\.]{{2,}}|\u2026)([{CJK}])")
 
@@ -529,6 +530,10 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
     # Dot runs go first, before the single-period rule
     new_text = DOTS_CJK.sub(r"\1 \2", new_text)
 
+    # Emoticons go before the punctuation rules, which would read the colon of a letter mouth as a label colon
+    new_text = CJK_EMOTICON.sub(r"\1 \2", new_text)
+    new_text = EMOTICON_CJK.sub(r"\1 \2", new_text)
+
     new_text = CJK_PUNCTUATION.sub(r"\1\2 ", new_text)
     new_text = PUNCTUATION_CJK.sub(r"\1 ", new_text)
     new_text = CJK_TILDE.sub(r"\1\2 ", new_text)
@@ -536,7 +541,6 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
     new_text = CJK_PERIOD.sub(r"\1\2 ", new_text)
     new_text = AN_PERIOD_CJK.sub(r"\1\2 \3", new_text)
     new_text = AN_COLON_CJK.sub(r"\1\2 \3", new_text)
-    new_text = FIX_CJK_COLON_ANS.sub(r"\1：\2", new_text)
 
     new_text = CJK_QUOTE.sub(r"\1 \2", new_text)
     new_text = QUOTE_CJK.sub(r"\1 \2", new_text)
