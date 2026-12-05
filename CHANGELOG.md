@@ -1,6 +1,6 @@
 # Changelog
 
-## vX.Y.Z / xxxx-xx-xx
+## v7.0.0 / xxxx-xx-xx
 
 - Build with `flit_core` instead of `uv_build`
 - Keep ASCII emoticons intact and space them from adjacent CJK, following [pangu.js #351](https://github.com/vinta/pangu.js/pull/351)
