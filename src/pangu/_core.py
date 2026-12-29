@@ -258,13 +258,11 @@ MIDDLE_DOT = re.compile(r"(?<![ \u00a0\u00b7\u2022\u2027])[\u00b7\u2022\u2027](?
 # A bare unpaired non-void tag amid prose is a tag mention, not markup: it reads as one unit and is spaced from CJK it directly touches
 # A trailing self-closing slash is still bare, but void elements render on their own (<br> or <hr>), so they stay markup even unpaired
 VOID_HTML_TAGS = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"})
-BARE_HTML_TAG = re.compile(r"^<([a-zA-Z][a-zA-Z0-9]*)\s*/?>$")
-CLOSING_HTML_TAG = re.compile(r"</([a-zA-Z][a-zA-Z0-9]*)")
+BARE_HTML_TAG = re.compile(r"^<([a-zA-Z][a-zA-Z0-9-]*)\s*/?>$")
+CLOSING_HTML_TAG = re.compile(r"</([a-zA-Z][a-zA-Z0-9-]*)")
 
 # Matches only opening, closing, and self-closing tags with a real tag name, so stray < > content is not read as a tag
-HTML_TAG_PATTERN = re.compile(r"</?[a-zA-Z][a-zA-Z0-9]*(?:\s+[^>]*)?>")
-# Attribute values inside a tag (re.ASCII: js \w is ASCII)
-HTML_TAG_ATTRIBUTE = re.compile(r"""(\w+)=(["'])([\s\S]*?)\2""", re.ASCII)
+HTML_TAG_PATTERN = re.compile(r"</?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^>]*)?>")
 
 CJK_HTML_TAG_MENTION = re.compile(rf"([{CJK}])(?=\ue004)")
 HTML_TAG_MENTION_CJK = re.compile(rf"(?<=\ue005)([{CJK}])")
@@ -491,7 +489,7 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
     backtick_manager = PlaceholderReplacer("BACKTICK_CONTENT_", "\ue000", "\ue001")
     new_text = BACKTICK_CONTENT.sub(lambda match: f"`{backtick_manager.store(match.group(1))}`", new_text)
 
-    # Hide every URL from the rules. Attribute values reach space_text() through the HTML step below, so a URL inside href="..." is hidden the same way
+    # Hide every URL from the rules
     url_manager = PlaceholderReplacer("HTTP_URL_PLACEHOLDER_", "\ue00a", "\ue00b")
 
     def replace_http_url(match: re.Match[str]) -> str:
@@ -517,11 +515,9 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
                 tag_name = bare_tag.group(1).lower()
                 if tag_name not in VOID_HTML_TAGS and tag_name not in closed_tag_names:
                     return mentioned_tag_manager.store(tag)
-            # Process attribute values inside the tag
-            processed_tag = HTML_TAG_ATTRIBUTE.sub(lambda attr_match: f"{attr_match.group(1)}={attr_match.group(2)}{space_text(attr_match.group(3))}{attr_match.group(2)}", tag)
-            return html_tag_manager.store(processed_tag)
+            return html_tag_manager.store(tag)
 
-        # Hide every real tag behind a placeholder; attribute values get spacing first
+        # Keep the entire tag intact so fragment links still match their target IDs
         new_text = HTML_TAG_PATTERN.sub(replace_html_tag, new_text)
 
     # Middle dots go before the spacing rules, which would space a tight \u00b7 as ANS
@@ -628,6 +624,9 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
 
     new_text = _fix_bracket_spacing(new_text)
 
+    # Space URLs in prose while attribute values are still hidden
+    new_text = CJK_HTTP_URL.sub(r"\1 ", new_text)
+
     # Restore HTML tags from placeholders (only if HTML processing occurred)
     if has_html_tags:
         new_text = CJK_HTML_TAG_MENTION.sub(r"\1 ", new_text)
@@ -635,7 +634,6 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
         new_text = mentioned_tag_manager.restore(new_text)
         new_text = html_tag_manager.restore(new_text)
 
-    new_text = CJK_HTTP_URL.sub(r"\1 ", new_text)
     new_text = url_manager.restore(new_text)
     return backtick_manager.restore(new_text)
 
