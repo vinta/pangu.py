@@ -55,6 +55,17 @@ def test_file_mode_preserves_eof_newlines_exactly(tmp_path, capsys):
     assert capsys.readouterr().out == "中文 abc\n\n"
 
 
+def test_file_mode_preserves_line_endings_on_redirected_windows_stdout(tmp_path, monkeypatch):
+    path = tmp_path / "mixed.txt"
+    path.write_bytes("中文abc\r\n中文def\n中文ghi\r\n".encode())
+    output = io.BytesIO()
+    with io.TextIOWrapper(output, encoding="utf-8", newline="\r\n") as stdout:
+        monkeypatch.setattr(sys, "stdout", stdout)
+        assert cli(["-f", str(path)]) == 0
+        stdout.flush()
+        assert output.getvalue() == "中文 abc\r\n中文 def\n中文 ghi\r\n".encode()
+
+
 def test_handle_text_by_default(capsys):
     assert cli(["中文abc"]) == 0
     assert capsys.readouterr().out.strip() == "中文 abc"

@@ -12,6 +12,7 @@ Deliberate deviations from the js CLI, all user-facing:
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import sys
 from typing import TYPE_CHECKING
@@ -53,7 +54,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _print_spacing(text: str, *, end: str = "\n") -> int:
     try:
-        print(text, end=end)
+        if not end and isinstance(sys.stdout, io.TextIOWrapper) and not sys.stdout.isatty():
+            # File mode keeps the original line endings. Windows text output would turn CRLF into CRCRLF.
+            sys.stdout.flush()
+            sys.stdout.buffer.write(text.encode(sys.stdout.encoding, sys.stdout.errors or "strict"))
+        else:
+            print(text, end=end)
     except BrokenPipeError:
         # `pangu -f big.txt | head` — point stdout at devnull so the interpreter's
         # shutdown flush does not raise a second time and stack-trace
