@@ -11,7 +11,8 @@ Deviations forced by Python's `re`:
 - js `\\b` and `\\w` are ASCII while Python's are Unicode (CJK counts as `\\w`), so
   patterns relying on them compile with `re.ASCII`
 - stdlib `re` rejects variable-length lookbehind, so AN_LEFT_BRACKET,
-  ANS_CJK_RIGHT_QUOTE_ANY_RIGHT_QUOTE, and the NAME_SUFFIX guard in ANS_OPERATOR_CJK and
+  ANS_CJK_RIGHT_QUOTE_ANY_RIGHT_QUOTE, UNIX_ABSOLUTE_FILE_PATH_SLASH_CJK,
+  UNIX_RELATIVE_FILE_PATH_SLASH_CJK, and the NAME_SUFFIX guard in ANS_OPERATOR_CJK and
   CJK_ANS check their left context in code instead
 
 Known, accepted delta: the few remaining `\\s` uses (PIPE_SEPARATOR, PLUS_SEPARATOR,
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
 # S varies per rule, see the symbol sets below
 #
 # For more about Unicode blocks, see https://symbl.cc/en/unicode-table/
+#
+# Every rule must take linear time on a long line. A run that can fail starts matching only at its first character, hence lookbehinds like (?<! )
 
 # Unicode blocks. A name that ends in a carve-out marks a range that is deliberately smaller than its whole block, so widening it back to the block boundary is a wrong edit, not a tidy-up
 CJK_RADICALS_SUPPLEMENT = r"\u2e80-\u2eff"
@@ -91,10 +94,12 @@ FILE_PATH_DIRS = (
     r"home|root|usr|etc|var|opt|tmp|dev|mnt|proc|sys|bin|boot|lib|media|run|sbin|srv|node_modules"
     r"|path|project|src|dist|test|tests|docs|templates|assets|public|static|config|scripts|tools|build|out|target|your|\.claude|\.git|\.vscode"
 )
-FILE_PATH_CHARS = r"[A-Za-z0-9_\-\.@\+\*]+"
+FILE_PATH_CHAR = r"[A-Za-z0-9_\-\.@\+\*]"
+FILE_PATH_CHARS = rf"{FILE_PATH_CHAR}+"
 
 # Unix absolute paths: system directories and common project paths, for example /home, /usr/bin, /etc/nginx.conf, /.bashrc, /node_modules/@babel/core, /path/to/your/project
-UNIX_ABSOLUTE_FILE_PATH = rf"/(?:\.?(?:{FILE_PATH_DIRS})|\.(?:[A-Za-z0-9_\-]+))(?:/{FILE_PATH_CHARS})*"
+UNIX_ABSOLUTE_FILE_PATH_ROOT = rf"/(?:\.?(?:{FILE_PATH_DIRS})|\.(?:[A-Za-z0-9_\-]+))"
+UNIX_ABSOLUTE_FILE_PATH = rf"{UNIX_ABSOLUTE_FILE_PATH_ROOT}(?:/{FILE_PATH_CHARS})*"
 
 # Unix relative paths that are common in documentation and blog posts, for example src/main.py, dist/index.js, test/spec.js, ./.claude/CLAUDE.md, templates/*.html
 UNIX_RELATIVE_FILE_PATH = rf"(?:\./)?(?:{FILE_PATH_DIRS})(?:/{FILE_PATH_CHARS})+"
@@ -108,7 +113,8 @@ ANY_CJK = re.compile(rf"[{CJK}]")
 CJK_PUNCTUATION = re.compile(rf"([{CJK}])([!;,\?:]+)(?=[{CJK}{AN}])")
 # A punctuation run directly before CJK gets a space after it, whatever sits on its left (no left anchor). An already-typed 'CJK ,CJK' shape is a typo, not preserved. See pangu.js ADR 0007
 # CJK_PUNCTUATION still owns colon and punctuation before letters and digits
-PUNCTUATION_CJK = re.compile(rf"([!;,\?]+)(?=[{CJK}])")
+# Only the last mark of a run decides where the space goes, so the pattern matches that one mark and has nothing to repeat
+PUNCTUATION_CJK = re.compile(rf"([!;,\?])(?=[{CJK}])")
 # Tilde has its own rule so ~= stays intact. Space only when CJK, a letter, or a digit follows
 CJK_TILDE = re.compile(rf"([{CJK}])(~+)(?!=)(?=[{CJK}{AN}])")
 CJK_TILDE_EQUALS = re.compile(rf"([{CJK}])(~=)")
@@ -123,14 +129,16 @@ EMOTICON = rf":-?\)|:-?\((?![^()\n]*\))|:[DPp](?![{AN}])"
 CJK_EMOTICON = re.compile(rf"([{CJK}])({EMOTICON})")
 EMOTICON_CJK = re.compile(rf"({EMOTICON})([{CJK}])")
 
-DOTS_CJK = re.compile(rf"([\.]{{2,}}|\u2026)([{CJK}])")
+# The last two dots of a run are enough to place the space, so the pattern has nothing to repeat
+DOTS_CJK = re.compile(rf"(\.\.|\u2026)([{CJK}])")
 
 # The quote class deliberately excludes ' because single quotes have their own rules
 CJK_QUOTE = re.compile(rf"([{CJK}])([{QUOTES}])")
 QUOTE_CJK = re.compile(rf"([{QUOTES}])([{CJK}])")
 # The content class is [\s\S] rather than . so a quoted segment that spans a line break still pairs with its own closing quote. HTML source wrapping puts newlines mid-sentence, and with . that
 # closing quote is unreachable, so the scan resyncs on the next quote, pairs closing-to-opening and strips the spaces outside the quotes instead of inside
-FIX_QUOTE_ANY_QUOTE = re.compile(rf"([{QUOTES}]+)[ ]*([\s\S]+?)[ ]*([{QUOTES}]+)")
+# The lookahead skips an opening quote that nothing closes
+FIX_QUOTE_ANY_QUOTE = re.compile(rf"([{QUOTES}]+)(?=[^{QUOTES}]*?[{QUOTES}])[ ]*([\s\S]+?)(?:(?<! )[ ]+)?([{QUOTES}]+)")
 
 # Curly quotes only: CJK_QUOTE, QUOTE_CJK, and FIX_QUOTE_ANY_QUOTE already handle straight quotes
 QUOTE_AN = re.compile(rf"([\u201d])([{AN}])")
@@ -228,7 +236,7 @@ LEFT_BRACKET_ANY_RIGHT_BRACKET_ANS_CJK = re.compile(rf"([\u201c])([{AN}{CJK}\-_ 
 # Runs after RIGHT_BRACKET_CJK, so the [ ]* after the opener strips the space that rule just added inside the pair
 # js expresses "no unclosed \u201c precedes it" as the variable-length lookbehind (?<![\u201c][^\u201c\u201d\n]*), which stdlib re rejects;
 # _sub_ans_cjk_right_quote_any_right_quote() applies this pattern and checks that left context in code
-ANS_CJK_RIGHT_QUOTE_ANY_RIGHT_QUOTE = re.compile(rf"([{AN}{CJK}])[ ]*([\u201d])[ ]*([{AN}{CJK}\-_ ]+?)[ ]*([\u201d])")
+ANS_CJK_RIGHT_QUOTE_ANY_RIGHT_QUOTE = re.compile(rf"([{AN}{CJK}])[ ]*([\u201d])(?=[{AN}{CJK}\-_ ]+?\u201d)[ ]*([{AN}{CJK}\-_ ]+?)(?:(?<! )[ ]+)?([\u201d])")
 
 # A dotted name keeps its call parenthesis tight (`Math.floor(x)`, `array.map(fn)`), a bare name does not (`foo (x)`)
 # js guards this with the variable-length lookbehind (?<!\.[A-Za-z0-9]*), which stdlib re rejects; _sub_an_left_bracket() applies this pattern and checks that left context in code
@@ -239,8 +247,12 @@ CJK_UNIX_ABSOLUTE_FILE_PATH = re.compile(rf"([{CJK}])({UNIX_ABSOLUTE_FILE_PATH})
 CJK_UNIX_RELATIVE_FILE_PATH = re.compile(rf"([{CJK}])({UNIX_RELATIVE_FILE_PATH})")
 CJK_WINDOWS_PATH = re.compile(rf"([{CJK}])({WINDOWS_FILE_PATH})")
 
-UNIX_ABSOLUTE_FILE_PATH_SLASH_CJK = re.compile(rf"({UNIX_ABSOLUTE_FILE_PATH}/)([{CJK}])")
-UNIX_RELATIVE_FILE_PATH_SLASH_CJK = re.compile(rf"({UNIX_RELATIVE_FILE_PATH}/)([{CJK}])")
+# js finds the slash before CJK first, then looks back for the path with the variable-length lookbehind (?<=PATH/[CJK]), which stdlib re rejects; _sub_unix_file_path_slash_cjk() matches
+# the whole slash-joined run before CJK once, then applies one of the two patterns below to check that a path starts in it
+# Matching from the path start would rescan the rest of a long path from every directory name in it
+SLASH_JOINED_RUN_SLASH_CJK = re.compile(rf"(?<!{FILE_PATH_CHAR})(?:/|(?<!/)){FILE_PATH_CHARS}(?:/{FILE_PATH_CHARS})*/(?=[{CJK}])")
+UNIX_ABSOLUTE_FILE_PATH_SLASH_CJK = re.compile(rf"{UNIX_ABSOLUTE_FILE_PATH_ROOT}/")
+UNIX_RELATIVE_FILE_PATH_SLASH_CJK = re.compile(rf"(?:{FILE_PATH_DIRS})/{FILE_PATH_CHAR}")
 
 # js guards CJK_ANS with the variable-length lookbehind (?<!NAME_SUFFIX) at its end, which stdlib re rejects; _sub_cjk_ans() applies this pattern and checks that left context in code
 CJK_ANS = re.compile(rf"([{CJK}])(?![{SUPERSCRIPT_SUFFIXES}])([{ANS_CJK_AFTER}])")
@@ -264,7 +276,7 @@ CLOSING_HTML_TAG = re.compile(r"</([a-zA-Z][a-zA-Z0-9]*)")
 # Matches only opening, closing, and self-closing tags with a real tag name, so stray < > content is not read as a tag
 HTML_TAG_PATTERN = re.compile(r"</?[a-zA-Z][a-zA-Z0-9]*(?:\s+[^>]*)?>")
 # Attribute values inside a tag (re.ASCII: js \w is ASCII)
-HTML_TAG_ATTRIBUTE = re.compile(r"""(\w+)=(["'])([\s\S]*?)\2""", re.ASCII)
+HTML_TAG_ATTRIBUTE = re.compile(r"""(?<!\w)(\w+)=(["'])([\s\S]*?)\2""", re.ASCII)
 
 CJK_HTML_TAG_MENTION = re.compile(rf"([{CJK}])(?=\ue004)")
 HTML_TAG_MENTION_CJK = re.compile(rf"(?<=\ue005)([{CJK}])")
@@ -273,14 +285,14 @@ HTML_TAG_MENTION_CJK = re.compile(rf"(?<=\ue005)([{CJK}])")
 # prose written tight after a URL stays tight. The body ends at the Private Use Area too, so a URL never swallows a placeholder. See pangu.js ADR 0026
 HTTP_URL = re.compile(r'(?<![A-Za-z0-9])https?://[^\s<>"`\u3000-\u303f\uff00-\uffef\u2018\u2019\u201c\u201d\u2026\ue000-\uf8ff]+')
 # Trailing half-width punctuation and an unbalanced closing parenthesis belong to the prose, not the URL
-HTTP_URL_TRAILING_PUNCTUATION = re.compile(r"[.,;:!?'\"]+\Z")
+HTTP_URL_TRAILING_PUNCTUATION = frozenset(".,;:!?'\"")
 CJK_HTTP_URL = re.compile(rf"([{CJK}])(?=\ue00a)")
 
 BACKTICK_CONTENT = re.compile(r"`([^`]+)`")
 
 # Hyphen-joined alphanumeric runs that read as one name, for example state-of-the-art, GPT-4o, claude-4-opus. At least one part must contain a lowercase letter or mix letters with digits (GPT-5)
 COMPOUND_WORD_PATTERN = re.compile(
-    r"\b(?:[A-Za-z0-9]*[a-z][A-Za-z0-9]*-[A-Za-z0-9]+|[A-Za-z0-9]+-[A-Za-z0-9]*[a-z][A-Za-z0-9]*|[A-Za-z]+-[0-9]+|[A-Za-z]+[0-9]+-[A-Za-z0-9]+)(?:-[A-Za-z0-9]+)*\b",
+    r"\b(?:[A-Z0-9]*[a-z][A-Za-z0-9]*-[A-Za-z0-9]+|[A-Za-z0-9]+-[A-Z0-9]*[a-z][A-Za-z0-9]*|[A-Za-z]+-[0-9]+|[A-Za-z]+[0-9]+-[A-Za-z0-9]+)(?:-[A-Za-z0-9]+)*\b",
     re.ASCII,
 )
 
@@ -292,23 +304,23 @@ BRACKET_PATTERNS = [
     (re.compile(r"\{([^{}]*)\}"), "{", "}"),
 ]
 # \Z, not $: Python's $ also matches before a trailing newline (js's $ does not), which would delete a mid-content space in multiline bracket content
-BRACKET_INNER_SPACES = re.compile(r"^ +| +\Z")
+BRACKET_INNER_SPACES = re.compile(r"^ +|(?<! ) +\Z")
 
 _AN_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 
 
 def _trim_http_url(url: str) -> str:
-    # Count once: a content script sees attacker text, and recounting per pass is quadratic on a long run of closing parentheses
+    # Count once and slice once: rescanning the URL per trimmed character is quadratic on a long run
     unbalanced_closing_parentheses = url.count(")") - url.count("(")
-    while True:
-        trimmed = HTTP_URL_TRAILING_PUNCTUATION.sub("", url)
-        if trimmed.endswith(")") and unbalanced_closing_parentheses > 0:
+    end = len(url)
+    while end > 0:
+        character = url[end - 1]
+        if character == ")" and unbalanced_closing_parentheses > 0:
             unbalanced_closing_parentheses -= 1
-            url = trimmed[:-1]
-            continue
-        if trimmed == url:
-            return url
-        url = trimmed
+        elif character not in HTTP_URL_TRAILING_PUNCTUATION:
+            break
+        end -= 1
+    return url[:end]
 
 
 # We use characters from Unicode's Private Use Area (U+E000-U+F8FF) as delimiters to make placeholders unlikely to collide with ordinary text
@@ -419,6 +431,18 @@ def _sub_ans_operator_cjk(text: str) -> str:
     return ANS_OPERATOR_CJK.sub(replace, text)
 
 
+def _sub_unix_file_path_slash_cjk(text: str, pattern: re.Pattern[str]) -> str:
+    """Put a space after the slash that ends a file path before CJK.
+
+    The run holds no empty component, so it ends in a path as soon as a path starts anywhere in it.
+    """
+
+    def replace(match: re.Match[str]) -> str:
+        return f"{match.group(0)} " if pattern.search(match.group(0)) else match.group(0)
+
+    return SLASH_JOINED_RUN_SLASH_CJK.sub(replace, text)
+
+
 def _sub_cjk_ans(text: str) -> str:
     """Apply CJK_ANS with its NAME_SUFFIX lookbehind guard checked in code.
 
@@ -449,8 +473,9 @@ def _spacing_pluses_in_line(line: str, compound_word_manager: PlaceholderReplace
         def replace(match: re.Match[str]) -> str:
             offset = match.start()
             # Read through compound placeholders to recognize names such as non-Disney+ and foo-Apple TV+
-            # ponytail: mixed compounds and pluses rescan prefixes; use a single name lookup pass if long lines make this slow
-            restored = compound_word_manager.restore(line[: offset + 1])
+            # No name contains a plus, so look back only as far as the previous one
+            previous_plus_end = line.rfind("+", 0, offset) + 1
+            restored = compound_word_manager.restore(line[previous_plus_end : offset + 1])
             if not NAME_SUFFIX_AT_END.search(restored, max(0, len(restored) - NAME_SUFFIX_MAX_LENGTH)):
                 return " + "
             return "+" if CLOSING_AFTER_SUFFIX.match(line, offset + 1) else "+ "
@@ -522,7 +547,9 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
             return html_tag_manager.store(processed_tag)
 
         # Hide every real tag behind a placeholder; attribute values get spacing first
-        new_text = HTML_TAG_PATTERN.sub(replace_html_tag, new_text)
+        # No tag ends after the last >, so stop there instead of scanning to the end of the text from every unclosed <a
+        tag_search_end = new_text.rfind(">") + 1
+        new_text = HTML_TAG_PATTERN.sub(replace_html_tag, new_text[:tag_search_end]) + new_text[tag_search_end:]
 
     # Middle dots go before the spacing rules, which would space a tight \u00b7 as ANS
     new_text = MIDDLE_DOT.sub("・", new_text)
@@ -601,8 +628,8 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
     new_text = CJK_UNIX_RELATIVE_FILE_PATH.sub(r"\1 \2", new_text)
     new_text = CJK_WINDOWS_PATH.sub(r"\1 \2", new_text)
 
-    new_text = UNIX_ABSOLUTE_FILE_PATH_SLASH_CJK.sub(r"\1 \2", new_text)
-    new_text = UNIX_RELATIVE_FILE_PATH_SLASH_CJK.sub(r"\1 \2", new_text)
+    new_text = _sub_unix_file_path_slash_cjk(new_text, UNIX_ABSOLUTE_FILE_PATH_SLASH_CJK)
+    new_text = _sub_unix_file_path_slash_cjk(new_text, UNIX_RELATIVE_FILE_PATH_SLASH_CJK)
 
     new_text = "\n".join(_spacing_pipes_in_line(line) for line in new_text.split("\n"))
 

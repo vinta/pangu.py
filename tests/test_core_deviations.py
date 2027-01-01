@@ -1,8 +1,17 @@
+import time
+
 import pytest
 
-from pangu import _core
+from pangu import _core, space_text
 
 
 def test_name_suffix_max_length_covers_every_listed_name():
     parser = pytest.importorskip("re._parser")  # private CPython module, Python 3.11+
     assert parser.parse(_core.NAME_SUFFIX).getwidth()[1] <= _core.NAME_SUFFIX_MAX_LENGTH
+
+
+def test_take_linear_time_on_a_long_word_in_a_tag():
+    # Synthetic input
+    started_at = time.perf_counter()
+    space_text("中<a " + "x" * 100_000 + ">")
+    assert time.perf_counter() - started_at < 2
