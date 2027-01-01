@@ -4,6 +4,8 @@ Stdin rules, shared with the js CLI (the rules pangu.js issue #309 adopts): an e
 means stdin — under ``-f`` too (cf. ``tar -f -``) — a missing argument falls back to stdin only when
 input is piped, an explicit argument wins over piped stdin, and ``-c`` composes with stdin.
 
+Files and stdin must be UTF-8: anything else is reported in one line with exit 1, never spaced.
+
 Deliberate deviations from the js CLI, all user-facing:
 
 - usage errors exit 2 (argparse convention) where js exits 1
@@ -12,14 +14,16 @@ Deliberate deviations from the js CLI, all user-facing:
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import os
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TextIO
 
 from pangu._core import space_file, space_text
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Sequence
 
 _DESCRIPTION = """
 pangu.py v{version} -- Paranoid text spacing for good readability, to automatically insert whitespace between CJK and half-width characters (alphabetical letters, numerical digits and symbols).
@@ -51,9 +55,41 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _print_spacing(text: str, *, end: str = "\n") -> int:
+def _use_utf8_stdin() -> bool:
+    # The locale picks the encoding otherwise: one that can decode any byte, or surrogateescape (the C and POSIX locales), would pass input that is not UTF-8 through silently
+    if not isinstance(sys.stdin, io.TextIOWrapper):
+        return False
     try:
-        print(text, end=end)
+        sys.stdin.reconfigure(encoding="utf-8", errors="strict")
+    except io.UnsupportedOperation:
+        # A caller that already read part of stdin has settled its encoding
+        return False
+    return True
+
+
+@contextlib.contextmanager
+def _utf8_output(stream: TextIO, *, enabled: bool) -> Generator[None]:
+    # UTF-8 in, UTF-8 out: a legacy code page cannot print the CJK text that was just decoded. The stream belongs to the caller, so its encoding is put back
+    if not (enabled and isinstance(stream, io.TextIOWrapper)):
+        yield
+        return
+    encoding, errors = stream.encoding, stream.errors
+    stream.reconfigure(encoding="utf-8", errors=errors)
+    try:
+        yield
+    finally:
+        stream.reconfigure(encoding=encoding, errors=errors)
+
+
+def _report_decode_error(error: UnicodeDecodeError, source: str) -> int:
+    print(f"pangu: error: {error}: {source}", file=sys.stderr)
+    return 1
+
+
+def _print_spacing(text: str, *, end: str = "\n", as_utf8: bool = False) -> int:
+    try:
+        with _utf8_output(sys.stdout, enabled=as_utf8):
+            print(text, end=end)
     except BrokenPipeError:
         # `pangu -f big.txt | head` — point stdout at devnull so the interpreter's
         # shutdown flush does not raise a second time and stack-trace
@@ -72,10 +108,15 @@ def cli(argv: Sequence[str] | None = None) -> int:
         # An empty string is what -f "$EMPTY_VAR" expands to, so it counts as a missing path rather than a file to open
         parser.error("argument --file: expected a file path")
 
+    is_utf8_stdin = False
     if args.text_or_path == "-" or (args.text_or_path is None and not sys.stdin.isatty()):
         # An explicit - always means stdin, under -f too (cf. tar -f -): the text itself arrives on stdin, so there is no file to open
         # print() puts the trailing newline back, so dropping one here passes piped input through unchanged
-        source = sys.stdin.read()
+        try:
+            is_utf8_stdin = _use_utf8_stdin()
+            source = sys.stdin.read()
+        except UnicodeDecodeError as error:
+            return _report_decode_error(error, "<stdin>")
         if source.endswith("\n"):
             source = source[:-1]
         is_file = False
@@ -85,13 +126,17 @@ def cli(argv: Sequence[str] | None = None) -> int:
     else:
         parser.error("the following arguments are required: text_or_path (or pipe text via stdin)")
 
-    new_text = space_file(source) if is_file else space_text(source)
+    try:
+        new_text = space_file(source) if is_file else space_text(source)
+    except UnicodeDecodeError as error:
+        return _report_decode_error(error, repr(source))
 
     if args.is_check:
         if new_text == source:
             return 0
-        print(f"Corrected: {new_text}", file=sys.stderr)
+        with _utf8_output(sys.stderr, enabled=is_utf8_stdin):
+            print(f"Corrected: {new_text}", file=sys.stderr)
         return 1
 
     # File mode only does spacing: the file's own EOF newlines (or lack of one) pass through untouched, so nothing extra is appended
-    return _print_spacing(new_text, end="" if is_file else "\n")
+    return _print_spacing(new_text, end="" if is_file else "\n", as_utf8=is_utf8_stdin)

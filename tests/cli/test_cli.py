@@ -1,10 +1,19 @@
 import io
+import os
 import subprocess
 import sys
 
 import pytest
 
 from pangu import __version__, cli
+
+# CJK CJK A A A in Big5, which is not valid UTF-8
+BIG5_BYTES = b"\xa4\xa4\xa4\xe5abc"
+
+
+def _run_cli(*args, stdin, **env):
+    # a real process, because how stdin is decoded depends on the interpreter's locale setup
+    return subprocess.run([sys.executable, "-m", "pangu", *args], input=stdin, capture_output=True, env={**os.environ, **env}, check=False)
 
 
 class _TtyStringIO(io.StringIO):
@@ -168,6 +177,64 @@ def test_mutually_exclusive_modes_are_a_usage_error():
 def test_missing_file_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         cli(["-f", str(tmp_path / "no-such-file.txt")])
+
+
+def test_preserve_a_leading_bom_of_stdin():
+    result = _run_cli(stdin="\ufeff與PM戰鬥的人\n".encode(), PYTHONIOENCODING="utf-8")
+    assert result.returncode == 0
+    assert result.stdout.decode().splitlines() == ["\ufeff與 PM 戰鬥的人"]
+
+
+def test_report_a_file_that_is_not_utf8_in_one_line_naming_the_path(tmp_path, capsys):
+    path = tmp_path / "big5.txt"
+    path.write_bytes(BIG5_BYTES)
+    assert cli(["-f", str(path)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("pangu: error: 'utf-8' codec can't decode")
+    assert captured.err.endswith(f": {str(path)!r}\n")
+    assert captured.err.count("\n") == 1
+
+
+@pytest.mark.parametrize("args", [[], ["-"], ["-t"], ["-c"], ["-f", "-"]])
+@pytest.mark.parametrize("encoding", ["utf-8:surrogateescape", "latin-1"])
+def test_report_stdin_that_is_not_utf8_in_one_line(args, encoding):
+    # surrogateescape is what LC_ALL=C gives stdin; latin-1 stands in for a locale that can decode any byte
+    result = _run_cli(*args, stdin=BIG5_BYTES, PYTHONIOENCODING=encoding)
+    assert result.returncode == 1
+    assert result.stdout == b""
+    assert result.stderr.startswith(b"pangu: error: 'utf-8' codec can't decode")
+    assert result.stderr.decode().splitlines()[0].endswith(": <stdin>")
+    assert result.stderr.count(b"\n") == 1
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "cp1252:replace", "latin-1", "ascii"])
+def test_utf8_stdin_is_printed_as_utf8_whatever_the_locale(encoding):
+    result = _run_cli(stdin="中文abc\n".encode(), PYTHONIOENCODING=encoding)
+    assert result.returncode == 0
+    assert result.stdout.decode().splitlines() == ["中文 abc"]
+    assert result.stderr == b""
+
+    result = _run_cli("-c", stdin="中文abc\n".encode(), PYTHONIOENCODING=encoding)
+    assert result.returncode == 1
+    assert result.stdout == b""
+    assert result.stderr.decode().splitlines() == ["Corrected: 中文 abc"]
+
+
+def test_reading_stdin_leaves_the_encoding_of_the_output_streams_alone():
+    script = "import sys, pangu; pangu.cli(sys.argv[1:]); print(chr(233)); print(chr(233), file=sys.stderr)"
+    for args, out, err in [([], ["中文 abc".encode(), b"\xe9"], [b"\xe9"]), (["-c"], [b"\xe9"], ["Corrected: 中文 abc".encode(), b"\xe9"])]:
+        result = subprocess.run([sys.executable, "-c", script, *args], input="中文abc\n".encode(), capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"}, check=False)
+        assert result.returncode == 0
+        assert result.stdout.splitlines() == out
+        assert result.stderr.splitlines() == err
+
+
+def test_stdin_that_the_caller_already_started_reading():
+    script = "import sys, pangu; sys.stdin.read(1); sys.exit(pangu.cli([]))"
+    result = subprocess.run([sys.executable, "-c", script], input="x中文abc\n".encode(), capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, check=False)
+    assert result.returncode == 0
+    assert result.stdout.decode().splitlines() == ["中文 abc"]
 
 
 def test_broken_pipe_does_not_stack_trace(tmp_path):
