@@ -50,6 +50,22 @@ def test_take_linear_time_on_a_long_run(text):
     assert time.perf_counter() - started_at < 2
 
 
+def test_leave_text_that_holds_an_internal_placeholder_as_written():
+    # Synthetic input, one line per placeholder. Each line also holds the content that restoring would copy into it
+    assert space_text("用`Hadoop`工程師\ue000BACKTICK_CONTENT_0\ue001") == "用`Hadoop`工程師\ue000BACKTICK_CONTENT_0\ue001"
+    assert space_text('用<b class="a">工程師\ue002HTML_TAG_PLACEHOLDER_0\ue003') == '用<b class="a">工程師\ue002HTML_TAG_PLACEHOLDER_0\ue003'
+    assert space_text("用<div>工程師\ue004HTML_TAG_MENTION_0\ue005") == "用<div>工程師\ue004HTML_TAG_MENTION_0\ue005"
+    assert space_text("用'工程師'Hadoop\ue006SINGLE_QUOTE_CJK_PLACEHOLDER_0\ue007") == "用'工程師'Hadoop\ue006SINGLE_QUOTE_CJK_PLACEHOLDER_0\ue007"
+    assert space_text("用GPT-5工程師\ue008COMPOUND_WORD_PLACEHOLDER_0\ue009") == "用GPT-5工程師\ue008COMPOUND_WORD_PLACEHOLDER_0\ue009"
+    assert space_text("用https://a.b 工程師\ue00aHTTP_URL_PLACEHOLDER_0\ue00b") == "用https://a.b 工程師\ue00aHTTP_URL_PLACEHOLDER_0\ue00b"
+
+
+def test_space_text_that_holds_other_private_use_characters():
+    # Synthetic input, private use characters as an icon font has them
+    assert space_text("\ue000聽說Hadoop工程師") == "\ue000聽說 Hadoop 工程師"
+    assert space_text("\ue000A1\ue001聽說Hadoop工程師") == "\ue000A1\ue001聽說 Hadoop 工程師"
+
+
 def test_space_text_is_idempotent():
     # Formatter contract: a second pass never changes the output, so format-then-check always passes
     for text in ['"字+"', '"字|"', '你好"字+"世界', '多行"字+"\n下行"字|"', "聽說Hadoop工程師睡不著的時候都會MapReduce羊"]:

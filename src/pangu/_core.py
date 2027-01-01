@@ -306,6 +306,9 @@ BRACKET_PATTERNS = [
 # \Z, not $: Python's $ also matches before a trailing newline (js's $ does not), which would delete a mid-content space in multiline bracket content
 BRACKET_INNER_SPACES = re.compile(r"^ +|(?<! ) +\Z")
 
+# Any placeholder that space_text() makes. Every PlaceholderReplacer it creates needs its name here
+PLACEHOLDER = re.compile(r"[\ue000-\ue00b](?:BACKTICK_CONTENT|HTTP_URL_PLACEHOLDER|HTML_TAG_PLACEHOLDER|HTML_TAG_MENTION|SINGLE_QUOTE_CJK_PLACEHOLDER|COMPOUND_WORD_PLACEHOLDER)_[0-9]+[\ue000-\ue00b]")
+
 _AN_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
 
 
@@ -505,8 +508,16 @@ def _fix_bracket_spacing(text: str) -> str:
     return text
 
 
-def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the js pipeline runs as one ordered sequence and the order is load-bearing (ADR 0001)
+def space_text(text: str) -> str:
     """Insert whitespace between CJK and half-width characters in ``text``."""
+    # Restoring would replace a placeholder that the text itself holds, and many of them multiply its length. No ordinary text holds one
+    if PLACEHOLDER.search(text):
+        return text
+    return _space_text(text)
+
+
+# Attribute values come back here with their URLs and backtick content already hidden, so the placeholder check stays in space_text()
+def _space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the js pipeline runs as one ordered sequence and the order is load-bearing (ADR 0001)
     if len(text) <= 1 or not ANY_CJK.search(text):
         return text
 
@@ -516,7 +527,7 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
     backtick_manager = PlaceholderReplacer("BACKTICK_CONTENT_", "\ue000", "\ue001")
     new_text = BACKTICK_CONTENT.sub(lambda match: f"`{backtick_manager.store(match.group(1))}`", new_text)
 
-    # Hide every URL from the rules. Attribute values reach space_text() through the HTML step below, so a URL inside href="..." is hidden the same way
+    # Hide every URL from the rules. Attribute values reach _space_text() through the HTML step below, so a URL inside href="..." is hidden the same way
     url_manager = PlaceholderReplacer("HTTP_URL_PLACEHOLDER_", "\ue00a", "\ue00b")
 
     def replace_http_url(match: re.Match[str]) -> str:
@@ -543,7 +554,7 @@ def space_text(text: str) -> str:  # noqa: PLR0915 too-many-statements — the j
                 if tag_name not in VOID_HTML_TAGS and tag_name not in closed_tag_names:
                     return mentioned_tag_manager.store(tag)
             # Process attribute values inside the tag
-            processed_tag = HTML_TAG_ATTRIBUTE.sub(lambda attr_match: f"{attr_match.group(1)}={attr_match.group(2)}{space_text(attr_match.group(3))}{attr_match.group(2)}", tag)
+            processed_tag = HTML_TAG_ATTRIBUTE.sub(lambda attr_match: f"{attr_match.group(1)}={attr_match.group(2)}{_space_text(attr_match.group(3))}{attr_match.group(2)}", tag)
             return html_tag_manager.store(processed_tag)
 
         # Hide every real tag behind a placeholder; attribute values get spacing first
