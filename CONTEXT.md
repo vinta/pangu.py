@@ -58,7 +58,7 @@ Half-width punctuation is not converted to full-width, with one exception. A lon
 One of `:)`, `:(`, `:-)`, `:-(`, `:D`, `:P`, `:p`. It reads as one unit: nothing inside it is modified, and it is spaced from CJK on both sides (`CJK :) CJK`). Two shapes are not emoticons. In `:(` and `:-(`, a parenthesis that closes on its line before any other parenthesis opens a parenthetical (`CJK:(CJK)`). A `:D`, `:P`, or `:p` before a letter or digit starts a word, so its colon gets a trailing space like any colon before a letter (`CJK: DA`). See [pangu.js ADR 0036](https://github.com/vinta/pangu.js/blob/e4759498de3e9fc2fb29382382a73fa575adf78f/docs/adr/0036-colon-is-never-converted-and-emoticons-are-units.md).
 
 **HTML**:
-Tags are protected from spacing rules. Text inside attributes is processed. The exception is a tag mention, which is spaced.
+Tags and their attribute values are protected from spacing rules. Text between tags is spaced as usual, with no space added across a tag boundary. The exception is a tag mention, which is spaced. See [pangu.js ADR 0039](https://github.com/vinta/pangu.js/blob/b98116864692dbd15254a337e7331f750771fc96/docs/adr/0039-html-tags-stay-as-written.md).
 
 **Tag mention**:
 A bare tag with no attributes, a non-void name, and no closing counterpart anywhere in the text. It can be self-closing or not (`CJK <div> CJK`, `CJK List<String> CJK`, `CJK <Spinner /> CJK`). A tag mention reads as one unit that is mentioned in prose, not as markup: it is spaced where it is in direct contact with CJK, and tight against ANS characters. Paired tags, void elements (`<br>`, `<br />`), and tags with attributes stay protected markup.

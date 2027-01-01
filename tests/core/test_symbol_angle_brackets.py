@@ -17,11 +17,11 @@ def test_handle_symbols_as_html_tags():
     assert space_text('<a href="#">連結</a>') == '<a href="#">連結</a>'
     assert space_text('<img src="test.jpg" alt="測試圖片">') == '<img src="test.jpg" alt="測試圖片">'
 
-    # Attribute values are spaced, in either quote style
-    assert space_text('<input value="測試123">') == '<input value="測試 123">'
-    assert space_text("<input value='測試123'>") == "<input value='測試 123'>"
-    assert space_text("<div data-title='測試123'>") == "<div data-title='測試 123'>"
-    assert space_text("""<input value='say "測試123"'>""") == """<input value='say "測試 123"'>"""
+    # Attribute values stay intact in either quote style
+    assert space_text('<input value="測試123">') == '<input value="測試123">'
+    assert space_text("<input value='測試123'>") == "<input value='測試123'>"
+    assert space_text("<div data-title='測試123'>") == "<div data-title='測試123'>"
+    assert space_text("""<input value='say "測試123"'>""") == """<input value='say "測試123"'>"""
 
     # Multiple tags
     assert space_text("<p>第一段</p><p>第二段</p>") == "<p>第一段</p><p>第二段</p>"
@@ -47,6 +47,18 @@ def test_handle_symbols_as_html_tags():
     )
 
 
+def test_keep_fragment_links_and_targets_intact():
+    page = """<a href="guide.html#路線A">查看A線</a><h2 id='路線A'>路線A</h2>"""
+    spaced = """<a href="guide.html#路線A">查看 A 線</a><h2 id='路線A'>路線 A</h2>"""
+    assert space_text(page) == spaced
+    assert space_text(spaced) == spaced
+
+
+def test_space_text_only_outside_html_tags():
+    assert space_text('<p title="查閱https://example.org/map">查閱https://example.org/map</p>') == '<p title="查閱https://example.org/map">查閱 https://example.org/map</p>'
+    assert space_text("<trail-map data-label='路線A&amp;B'>開啟GPS地圖</trail-map>") == "<trail-map data-label='路線A&amp;B'>開啟 GPS 地圖</trail-map>"
+
+
 def test_handle_symbols_as_tag_mention():
     assert space_text("在這裡插入一個<div>標籤") == "在這裡插入一個 <div> 標籤"
     assert space_text("型別是List<String>的容器") == "型別是 List<String> 的容器"
@@ -56,6 +68,8 @@ def test_handle_symbols_as_tag_mention():
     assert space_text("HTML的<head>放的是metadata") == "HTML 的 <head> 放的是 metadata"
     assert space_text("<html>是整份文件的根元素") == "<html> 是整份文件的根元素"
     assert space_text("這裡放<Spinner />元件") == "這裡放 <Spinner /> 元件"
+    assert space_text("請用<trail-map>標籤") == "請用 <trail-map> 標籤"
+    assert space_text("步道<trail-map>查閱GPS圖</trail-map>詳情") == "步道<trail-map>查閱 GPS 圖</trail-map>詳情"
 
     # Generic type parameters read as tag mentions too
     assert space_text("回傳Promise<string>就好") == "回傳 Promise<string> 就好"

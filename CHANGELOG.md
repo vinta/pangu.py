@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep HTML attribute values intact so fragment links still match their target IDs, following [pangu.js #369](https://github.com/vinta/pangu.js/pull/369). This also leaves text in `title`, `alt` and `value` unchanged.
+
 ## v7.0.0 / 2026-12-05
 
 - Build with `flit_core` instead of `uv_build`
