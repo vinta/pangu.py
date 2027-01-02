@@ -191,9 +191,7 @@ def test_report_a_file_that_is_not_utf8_in_one_line_naming_the_path(tmp_path, ca
     assert cli(["-f", str(path)]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err.startswith("pangu: error: 'utf-8' codec can't decode")
-    assert captured.err.endswith(f": {str(path)!r}\n")
-    assert captured.err.count("\n") == 1
+    assert captured.err == f"pangu: error: not valid UTF-8: '{path}'\n"
 
 
 @pytest.mark.parametrize("args", [[], ["-"], ["-t"], ["-c"], ["-f", "-"]])
@@ -203,9 +201,7 @@ def test_report_stdin_that_is_not_utf8_in_one_line(args, encoding):
     result = _run_cli(*args, stdin=BIG5_BYTES, PYTHONIOENCODING=encoding)
     assert result.returncode == 1
     assert result.stdout == b""
-    assert result.stderr.startswith(b"pangu: error: 'utf-8' codec can't decode")
-    assert result.stderr.decode().splitlines()[0].endswith(": <stdin>")
-    assert result.stderr.count(b"\n") == 1
+    assert result.stderr.decode().splitlines() == ["pangu: error: not valid UTF-8: stdin"]
 
 
 @pytest.mark.parametrize("encoding", ["cp1252", "cp1252:replace", "latin-1", "ascii"])

@@ -59,8 +59,8 @@ def _use_utf8(stream: TextIO, *, errors: str | None = None) -> None:
         stream.reconfigure(encoding="utf-8", errors=errors or stream.errors)
 
 
-def _report_decode_error(error: UnicodeDecodeError, source: str) -> int:
-    print(f"pangu: error: {error}: {source}", file=sys.stderr)
+def _report_invalid_utf8(source: str) -> int:
+    print(f"pangu: error: not valid UTF-8: {source}", file=sys.stderr)
     return 1
 
 
@@ -94,8 +94,8 @@ def cli(argv: Sequence[str] | None = None) -> int:
         _use_utf8(sys.stdin, errors="strict")
         try:
             source = sys.stdin.read()
-        except UnicodeDecodeError as error:
-            return _report_decode_error(error, "<stdin>")
+        except UnicodeDecodeError:
+            return _report_invalid_utf8("stdin")
         if source.endswith("\n"):
             source = source[:-1]
         is_file = False
@@ -107,8 +107,8 @@ def cli(argv: Sequence[str] | None = None) -> int:
 
     try:
         new_text = space_file(source) if is_file else space_text(source)
-    except UnicodeDecodeError as error:
-        return _report_decode_error(error, repr(source))
+    except UnicodeDecodeError:
+        return _report_invalid_utf8(f"'{source}'")
 
     if args.is_check:
         if new_text == source:
