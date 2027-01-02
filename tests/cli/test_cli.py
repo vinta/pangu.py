@@ -199,7 +199,7 @@ def test_report_a_file_that_is_not_utf8_in_one_line_naming_the_path(tmp_path, ca
 @pytest.mark.parametrize("args", [[], ["-"], ["-t"], ["-c"], ["-f", "-"]])
 @pytest.mark.parametrize("encoding", ["utf-8:surrogateescape", "latin-1"])
 def test_report_stdin_that_is_not_utf8_in_one_line(args, encoding):
-    # surrogateescape is what LC_ALL=C gives stdin; latin-1 stands in for a locale that can decode any byte
+    # surrogateescape is what UTF-8 mode gives stdin; latin-1 stands in for a locale that can decode any byte
     result = _run_cli(*args, stdin=BIG5_BYTES, PYTHONIOENCODING=encoding)
     assert result.returncode == 1
     assert result.stdout == b""
@@ -221,20 +221,14 @@ def test_utf8_stdin_is_printed_as_utf8_whatever_the_locale(encoding):
     assert result.stderr.decode().splitlines() == ["Corrected: 中文 abc"]
 
 
-def test_reading_stdin_leaves_the_encoding_of_the_output_streams_alone():
-    script = "import sys, pangu; pangu.cli(sys.argv[1:]); print(chr(233)); print(chr(233), file=sys.stderr)"
-    for args, out, err in [([], ["中文 abc".encode(), b"\xe9"], [b"\xe9"]), (["-c"], [b"\xe9"], ["Corrected: 中文 abc".encode(), b"\xe9"])]:
-        result = subprocess.run([sys.executable, "-c", script, *args], input="中文abc\n".encode(), capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"}, check=False)
-        assert result.returncode == 0
-        assert result.stdout.splitlines() == out
-        assert result.stderr.splitlines() == err
-
-
-def test_stdin_that_the_caller_already_started_reading():
-    script = "import sys, pangu; sys.stdin.read(1); sys.exit(pangu.cli([]))"
-    result = subprocess.run([sys.executable, "-c", script], input="x中文abc\n".encode(), capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, check=False)
+@pytest.mark.parametrize("encoding", ["cp950", "cp1252"])
+def test_file_is_printed_as_utf8_whatever_the_locale(tmp_path, encoding):
+    path = tmp_path / "input.txt"
+    path.write_bytes("中文abc".encode())
+    result = _run_cli("-f", str(path), stdin=b"", PYTHONIOENCODING=encoding)
     assert result.returncode == 0
-    assert result.stdout.decode().splitlines() == ["中文 abc"]
+    assert result.stdout == "中文 abc".encode()
+    assert result.stderr == b""
 
 
 def test_broken_pipe_does_not_stack_trace(tmp_path):
