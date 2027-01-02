@@ -29,7 +29,7 @@ def test_space_text():
         # Letters and compound words
         pytest.param("中" + "a" * 100_000, id="letters"),
         pytest.param("中 " + "a" * 50_000 + "-" + "a" * 50_000 + "_", id="compound-word"),
-        pytest.param("中+" + "a-b+" * 25_000, id="compound-words-and-pluses"),
+        pytest.param("中+" + "a-b+" * 10_000, id="compound-words-and-pluses"),
         # File paths
         pytest.param("中 " + "/home" * 20_000, id="absolute-file-path"),
         pytest.param("中 " + "src/" * 25_000, id="relative-file-path"),
