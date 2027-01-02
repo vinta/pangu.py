@@ -58,6 +58,9 @@ NUMBER_FORMS = r"\u2150-\u218f"
 LETTERLIKE_SYMBOLS = r"\u2100-\u214f"
 DINGBATS = r"\u2700-\u27bf"
 
+# Every currency sign pangu spaces. \u00a2-\u00a5 is also in LATIN_1_SUPPLEMENT_AFTER_NBSP, repeated here so this set stays complete. \u0e3f is the baht sign, which Unicode keeps in the Thai block
+CURRENCY_SYMBOLS = r"\$\u00a2-\u00a5\u0e3f\u20a0-\u20cf"
+
 # Superscript suffixes stay attached on the left. Exclude \u207d so the following space never lands inside an opening parenthesis
 # \u2120 and \u2122 (SM, TM) belong here too: their NFKD decomposition is tagged <super>. \u00ae (R) has no decomposition but renders raised and attaches to the mark before it
 SUPERSCRIPT_SUFFIXES = r"\u00ae\u00b2\u00b3\u00b9\u2070\u2071\u2074-\u207c\u207e\u207f\u2120\u2122"
@@ -86,8 +89,8 @@ RIGHT_BRACKETS_EXTENDED = r"\)\]\}<>\u201d"  # For RIGHT_BRACKET_CJK
 # ANS extended sets. The two sets are not identical, see the inline notes
 # Both ranges start at \u00a1, one past NBSP (\u00a0), so an NBSP is in no character class at all. That inertness is load-bearing: an NBSP already separates the runs it sits between,
 # so no rule matches across it and none fires. pangu therefore never rewrites an author's NBSP, it only inserts a space where one is genuinely missing. See pangu.js ADR 0009
-ANS_CJK_AFTER = rf"{A}{GREEK_AND_COPTIC}0-9@\$%\^&\*\-\+\\={LATIN_1_SUPPLEMENT_AFTER_NBSP}{NUMBER_FORMS}{DINGBATS}{LETTERLIKE_SYMBOLS}"  # Has @, no punctuation
-ANS_BEFORE_CJK = rf"{A}{GREEK_AND_COPTIC}0-9\$%\^&\*\-\+\\={LATIN_1_SUPPLEMENT_AFTER_NBSP}{NUMBER_FORMS}{DINGBATS}{LETTERLIKE_SYMBOLS}{SUPERSCRIPT_SUFFIXES}"  # No @ symbol
+ANS_CJK_AFTER = rf"{A}{GREEK_AND_COPTIC}0-9@%\^&\*\-\+\\={LATIN_1_SUPPLEMENT_AFTER_NBSP}{NUMBER_FORMS}{DINGBATS}{LETTERLIKE_SYMBOLS}{CURRENCY_SYMBOLS}"  # Has @, no punctuation
+ANS_BEFORE_CJK = rf"{A}{GREEK_AND_COPTIC}0-9%\^&\*\-\+\\={LATIN_1_SUPPLEMENT_AFTER_NBSP}{NUMBER_FORMS}{DINGBATS}{LETTERLIKE_SYMBOLS}{CURRENCY_SYMBOLS}{SUPERSCRIPT_SUFFIXES}"  # No @ symbol
 
 # Common directory names in Unix and project paths
 FILE_PATH_DIRS = (
