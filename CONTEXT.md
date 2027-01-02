@@ -45,6 +45,9 @@ A Unicode superscript character, or a mark that renders raised (`™`, `℠`, `�
 **Name suffix**:
 A `+` or `-` attached to a listed name, such as `Disney+`, `公視+`, or `AB-`. It stays tight where the author wrote it tight. See pangu.js ADR 0024.
 
+**Currency signs**:
+The half-width dollar and Latin-1 currency signs (`$`, `¢`, `£`, `¤`, `¥`), the Thai baht sign (`฿`, U+0E3F), and the Unicode Currency Symbols block (U+20A0–U+20CF) are spaced from CJK on either side (`CJK €10 CJK`, `CJK € CJK`). Full-width currency signs stay tight. See [pangu.js #396](https://github.com/vinta/pangu.js/pull/396) and [#397](https://github.com/vinta/pangu.js/pull/397).
+
 **No CJK contact, no change**:
 The invariant behind every symbol rule. ANS text that has no contact with CJK is never modified. A symbol must be in direct contact with CJK to read as an operator. So CJK elsewhere in the line or text never allows spacing between ANS characters.
 
