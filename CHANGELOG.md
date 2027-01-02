@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.0.1 / 2027-01-02
+
+- Processing time no longer blows up on text with a long run of punctuation, spaces, or letters
+- Keep text that already contains one of pangu's internal placeholders as is, instead of replacing the placeholder with other content
+
 ## v7.0.0 / 2026-12-05
 
 - Build with `flit_core` instead of `uv_build`
