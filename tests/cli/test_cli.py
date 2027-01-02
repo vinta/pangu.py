@@ -231,6 +231,13 @@ def test_file_is_printed_as_utf8_whatever_the_locale(tmp_path, encoding):
     assert result.stderr == b""
 
 
+def test_text_argument_after_the_caller_read_part_of_stdin():
+    script = "import sys, pangu; sys.stdin.readline(); sys.exit(pangu.cli(sys.argv[1:]))"
+    result = subprocess.run([sys.executable, "-c", script, "中文abc"], input=b"A\nB\n", capture_output=True, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, check=False)
+    assert result.returncode == 0
+    assert result.stdout.decode().splitlines() == ["中文 abc"]
+
+
 def test_broken_pipe_does_not_stack_trace(tmp_path):
     # `pangu -f big.txt | head` must not stack-trace: force a real SIGPIPE with
     # output far larger than the OS pipe buffer

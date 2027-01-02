@@ -17,7 +17,7 @@ import argparse
 import io
 import os
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TextIO
 
 from pangu._core import space_file, space_text
 
@@ -54,11 +54,9 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _use_utf8_stdio() -> None:
-    # By default the locale picks the encodings, and UTF-8 mode (the default since Python 3.15) lets invalid stdin bytes through with surrogateescape
-    for stream in (sys.stdin, sys.stdout, sys.stderr):
-        if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(encoding="utf-8", errors="strict" if stream is sys.stdin else stream.errors)
+def _use_utf8(stream: TextIO, *, errors: str | None = None) -> None:
+    if isinstance(stream, io.TextIOWrapper):
+        stream.reconfigure(encoding="utf-8", errors=errors or stream.errors)
 
 
 def _report_decode_error(error: UnicodeDecodeError, source: str) -> int:
@@ -87,10 +85,13 @@ def cli(argv: Sequence[str] | None = None) -> int:
         # An empty string is what -f "$EMPTY_VAR" expands to, so it counts as a missing path rather than a file to open
         parser.error("argument --file: expected a file path")
 
-    _use_utf8_stdio()
+    _use_utf8(sys.stdout)
+    _use_utf8(sys.stderr)
     if args.text_or_path == "-" or (args.text_or_path is None and not sys.stdin.isatty()):
         # An explicit - always means stdin, under -f too (cf. tar -f -): the text itself arrives on stdin, so there is no file to open
         # print() puts the trailing newline back, so dropping one here passes piped input through unchanged
+        # Only switch stdin here: reconfigure() raises once a caller has read from it. UTF-8 mode (the default since Python 3.15) would let invalid bytes through without strict
+        _use_utf8(sys.stdin, errors="strict")
         try:
             source = sys.stdin.read()
         except UnicodeDecodeError as error:
